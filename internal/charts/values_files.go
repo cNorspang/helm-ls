@@ -2,11 +2,13 @@ package charts
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 
 	"github.com/mrjosh/helm-ls/internal/util"
 	lsp "go.lsp.dev/protocol"
+	"helm.sh/helm/v3/pkg/chartutil"
 
 	"go.lsp.dev/uri"
 )
@@ -17,16 +19,47 @@ type ValuesFiles struct {
 	AdditionalValuesFiles []*ValuesFile
 }
 
-func NewValuesFiles(rootURI uri.URI, mainValuesFileName string, lintOverlayValuesFile string, additionalValuesFilesGlob string) *ValuesFiles {
-	additionalValuesFiles := getAdditionalValuesFiles(additionalValuesFilesGlob, rootURI, mainValuesFileName)
+func NewValuesFiles(rootURI uri.URI, mainValuesFileName string, lintOverlayValuesFile string, additionalValuesFilesGlob string, valuesFilePathHierarchy []string) *ValuesFiles {
+	mainValuesFiles := getMainValuesFiles(rootURI, mainValuesFileName, valuesFilePathHierarchy)
+	mainValuesFile := mainValuesFiles[0]
+
+	excludedPaths := map[string]struct{}{}
+	for _, valuesFile := range mainValuesFiles {
+		excludedPaths[valuesFile.URI.Filename()] = struct{}{}
+	}
+
+	additionalValuesFiles := append([]*ValuesFile{}, mainValuesFiles[1:]...)
+	additionalValuesFiles = append(additionalValuesFiles, getAdditionalValuesFiles(additionalValuesFilesGlob, rootURI, excludedPaths)...)
 
 	overlayValuesFile := getLintOverlayValuesFile(lintOverlayValuesFile, additionalValuesFiles, rootURI)
 
 	return &ValuesFiles{
-		MainValuesFile:        NewValuesFileFromPath(filepath.Join(rootURI.Filename(), mainValuesFileName)),
+		MainValuesFile:        mainValuesFile,
 		OverlayValuesFile:     overlayValuesFile,
 		AdditionalValuesFiles: additionalValuesFiles,
 	}
+}
+
+func getMainValuesFiles(rootURI uri.URI, mainValuesFileName string, valuesFilePathHierarchy []string) []*ValuesFile {
+	if len(valuesFilePathHierarchy) == 0 {
+		return []*ValuesFile{NewValuesFileFromPath(filepath.Join(rootURI.Filename(), mainValuesFileName))}
+	}
+
+	result := []*ValuesFile{}
+	for _, relativePath := range valuesFilePathHierarchy {
+		candidate := filepath.Clean(filepath.Join(rootURI.Filename(), relativePath, mainValuesFileName))
+		stat, err := os.Stat(candidate)
+		if err != nil || stat.IsDir() {
+			continue
+		}
+		result = append(result, NewValuesFileFromPath(candidate))
+	}
+
+	if len(result) == 0 {
+		return []*ValuesFile{NewValuesFileFromPath(filepath.Join(rootURI.Filename(), mainValuesFileName))}
+	}
+
+	return result
 }
 
 func getLintOverlayValuesFile(lintOverlayValuesFile string, additionalValuesFiles []*ValuesFile, rootURI uri.URI) (overlayValuesFile *ValuesFile) {
@@ -47,7 +80,7 @@ func getLintOverlayValuesFile(lintOverlayValuesFile string, additionalValuesFile
 	return overlayValuesFile
 }
 
-func getAdditionalValuesFiles(additionalValuesFilesGlob string, rootURI uri.URI, mainValuesFileName string) []*ValuesFile {
+func getAdditionalValuesFiles(additionalValuesFilesGlob string, rootURI uri.URI, excludedPaths map[string]struct{}) []*ValuesFile {
 	additionalValuesFiles := []*ValuesFile{}
 	if additionalValuesFilesGlob != "" {
 
@@ -56,7 +89,7 @@ func getAdditionalValuesFiles(additionalValuesFilesGlob string, rootURI uri.URI,
 			logger.Error("Error loading additional values files with glob pattern", additionalValuesFilesGlob, err)
 		} else {
 			for _, match := range matches {
-				if match == filepath.Join(rootURI.Filename(), mainValuesFileName) {
+				if _, isExcluded := excludedPaths[match]; isExcluded {
 					continue
 				}
 				additionalValuesFiles = append(additionalValuesFiles, NewValuesFileFromPath(match))
@@ -69,6 +102,14 @@ func getAdditionalValuesFiles(additionalValuesFilesGlob string, rootURI uri.URI,
 func (v *ValuesFiles) AllValuesFiles() []*ValuesFile {
 	// NOTE: we do not include the OverlayValuesFile because it values are not "real"
 	return append([]*ValuesFile{v.MainValuesFile}, v.AdditionalValuesFiles...)
+}
+
+func (v *ValuesFiles) CoalescedValues() chartutil.Values {
+	coalescedValues := chartutil.Values{}
+	for _, valuesFile := range v.AllValuesFiles() {
+		coalescedValues = chartutil.CoalesceTables(valuesFile.Values, coalescedValues)
+	}
+	return coalescedValues
 }
 
 func (v *ValuesFiles) GetPositionsForValue(query []string) []lsp.Location {

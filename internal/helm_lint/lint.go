@@ -25,9 +25,9 @@ func GetDiagnosticsNotifications(chart *charts.Chart, doc *document.TemplateDocu
 		return []lsp.PublishDiagnosticsParams{}
 	}
 
-	vals := chart.ValuesFiles.MainValuesFile.Values
+	vals := chart.ValuesFiles.CoalescedValues()
 	if chart.ValuesFiles.OverlayValuesFile != nil {
-		vals = chartutil.CoalesceTables(chart.ValuesFiles.OverlayValuesFile.Values, chart.ValuesFiles.MainValuesFile.Values)
+		vals = chartutil.CoalesceTables(chart.ValuesFiles.OverlayValuesFile.Values, vals)
 	}
 
 	diagnostics := GetDiagnostics(chart.RootURI, vals, helmLintConfig.IgnoredMessages)

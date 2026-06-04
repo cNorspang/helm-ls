@@ -2,6 +2,7 @@ package charts
 
 import (
 	"path/filepath"
+	"slices"
 
 	"github.com/mrjosh/helm-ls/internal/util"
 	"go.lsp.dev/uri"
@@ -47,7 +48,8 @@ func (s *ChartStore) SetValuesFilesConfig(valuesFilesConfig util.ValuesFilesConf
 	logger.Debug("SetValuesFilesConfig", valuesFilesConfig)
 	if valuesFilesConfig.MainValuesFileName == s.valuesFilesConfig.MainValuesFileName &&
 		valuesFilesConfig.AdditionalValuesFilesGlobPattern == s.valuesFilesConfig.AdditionalValuesFilesGlobPattern &&
-		valuesFilesConfig.LintOverlayValuesFileName == s.valuesFilesConfig.LintOverlayValuesFileName {
+		valuesFilesConfig.LintOverlayValuesFileName == s.valuesFilesConfig.LintOverlayValuesFileName &&
+		slices.Equal(valuesFilesConfig.ValuesFilePathHierarchy, s.valuesFilesConfig.ValuesFilePathHierarchy) {
 		return
 	}
 	s.valuesFilesConfig = valuesFilesConfig

@@ -17,9 +17,10 @@ type HelmlsConfiguration struct {
 }
 
 type ValuesFilesConfig struct {
-	MainValuesFileName               string `json:"mainValuesFile,omitempty"`
-	LintOverlayValuesFileName        string `json:"lintOverlayValuesFile,omitempty"`
-	AdditionalValuesFilesGlobPattern string `json:"additionalValuesFilesGlobPattern,omitempty"`
+	MainValuesFileName               string   `json:"mainValuesFile,omitempty"`
+	LintOverlayValuesFileName        string   `json:"lintOverlayValuesFile,omitempty"`
+	AdditionalValuesFilesGlobPattern string   `json:"additionalValuesFilesGlobPattern,omitempty"`
+	ValuesFilePathHierarchy          []string `json:"valuesFilePathHierarchy,omitempty"`
 }
 
 type HelmLintConfig struct {
@@ -129,6 +130,7 @@ var DefaultConfig = HelmlsConfiguration{
 		MainValuesFileName:               "values.yaml",
 		LintOverlayValuesFileName:        "values.lint.yaml",
 		AdditionalValuesFilesGlobPattern: "values*.yaml",
+		ValuesFilePathHierarchy:          []string{},
 	},
 	HelmLintConfig: HelmLintConfig{
 		Enabled:         true,

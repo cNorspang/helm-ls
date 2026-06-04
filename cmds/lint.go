@@ -26,7 +26,7 @@ func newLintCmd() *cobra.Command {
 				return err
 			}
 
-			msgs := helmlint.GetDiagnostics(rootPath, chart.ValuesFiles.MainValuesFile.Values, []string{})
+			msgs := helmlint.GetDiagnostics(rootPath, chart.ValuesFiles.CoalescedValues(), []string{})
 
 			for _, msg := range msgs {
 				fmt.Println(msg)

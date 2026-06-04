@@ -47,16 +47,69 @@ require("lazy").setup({
 })
 
 local lspconfig = vim.lsp.config
-vim.lsp.enable("helm_ls")
+local helm_ls_settings = {
+	yamlls = {
+		path = "yaml-language-server",
+	},
+}
+
 -- setup helm-ls
 lspconfig("helm_ls", {
 	settings = {
-		["helm-ls"] = {
-			yamlls = {
-				path = "yaml-language-server",
-			},
-		},
+		["helm-ls"] = helm_ls_settings,
 	},
+})
+vim.lsp.enable("helm_ls")
+
+local function set_helm_values_file(values_file)
+	local trimmed = vim.trim(values_file or "")
+	if trimmed == "" then
+		vim.notify("Usage: :HelmEnvironmentFile <filename>", vim.log.levels.ERROR)
+		return
+	end
+
+	helm_ls_settings.valuesFiles = helm_ls_settings.valuesFiles or {}
+	helm_ls_settings.valuesFiles.mainValuesFile = trimmed
+
+	for _, client in ipairs(vim.lsp.get_clients({ name = "helm_ls" })) do
+		client.config.settings = client.config.settings or {}
+		client.config.settings["helm-ls"] = helm_ls_settings
+		client.notify("workspace/didChangeConfiguration", {
+			settings = {
+				["helm-ls"] = helm_ls_settings,
+			},
+		})
+	end
+
+	vim.notify(string.format("helm-ls values file set to '%s'", helm_ls_settings.valuesFiles.mainValuesFile))
+end
+
+local function set_helm_environment(env)
+	local trimmed = vim.trim(env or "")
+	if trimmed == "" then
+		vim.notify("Usage: :HelmEnvironment <name>", vim.log.levels.ERROR)
+		return
+	end
+
+	set_helm_values_file(trimmed .. ".yaml")
+end
+
+vim.api.nvim_create_user_command("HelmEnvironment", function(opts)
+	set_helm_environment(opts.args)
+end, {
+	nargs = 1,
+	complete = function()
+		return { "dev", "staging", "prod" }
+	end,
+	desc = "Set helm-ls environment (updates valuesFiles.mainValuesFile)",
+})
+
+vim.api.nvim_create_user_command("HelmEnvironmentFile", function(opts)
+	set_helm_values_file(opts.args)
+end, {
+	nargs = 1,
+	complete = "file",
+	desc = "Set helm-ls valuesFiles.mainValuesFile directly",
 })
 
 -- enable yamlls

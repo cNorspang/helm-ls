@@ -190,6 +190,7 @@ You can configure helm-ls with lsp workspace configurations.
 ### Values Files
 
 - **Main Values File**: Path to the main values file (values.yaml per default)
+- **Values File Path Hierarchy**: Ordered list of paths where the main values file should be looked up. Files are merged from first to last, so later paths override earlier paths.
 - **Lint Overlay Values File**: Path to the lint overlay values file, which will be merged with the main values file for linting
 - **Additional Values Files Glob Pattern**: Pattern for additional values files, which will be shown for completion and hover
 
@@ -222,6 +223,7 @@ settings = {
     logLevel = "info",
     valuesFiles = {
       mainValuesFile = "values.yaml",
+      valuesFilePathHierarchy = {},
       lintOverlayValuesFile = "values.lint.yaml",
       additionalValuesFilesGlobPattern = "values*.yaml"
     },
@@ -289,6 +291,43 @@ lspconfig.helm_ls.setup {
 See [examples/nvim/init.lua](https://github.com/mrjosh/helm-ls/blob/master/examples/nvim/init.lua) for an
 complete example using lazy, or [examples/vim-plug/init.lua](https://github.com/mrjosh/helm-ls/blob/master/examples/vim-plug/init.lua) for vim-plug.
 The examples also include the setup for yaml-language-server.
+
+To switch environments at runtime, you can define custom commands in Neovim that update
+`valuesFiles.mainValuesFile` and notify `helm_ls`:
+
+```lua
+local function set_helm_values_file(values_file)
+  local file = vim.trim(values_file)
+  local settings = {
+    valuesFiles = {
+      mainValuesFile = file,
+    },
+  }
+
+  for _, client in ipairs(vim.lsp.get_clients({ name = "helm_ls" })) do
+    client.notify("workspace/didChangeConfiguration", {
+      settings = {
+        ["helm-ls"] = settings,
+      },
+    })
+  end
+end
+
+vim.api.nvim_create_user_command("HelmEnvironment", function(opts)
+  set_helm_values_file(vim.trim(opts.args) .. ".yaml")
+end, { nargs = 1 })
+
+vim.api.nvim_create_user_command("HelmEnvironmentFile", function(opts)
+  set_helm_values_file(opts.args)
+end, { nargs = 1, complete = "file" })
+```
+
+Example usage:
+
+```vim
+:HelmEnvironment prod
+:HelmEnvironmentFile values-prod.yaml
+```
 
 > [!TIP]
 >
